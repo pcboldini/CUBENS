@@ -52,7 +52,7 @@ program DNS
   character(len=30) :: date
   character*4 :: cha2
 ! CUBENS Version number
-  real(mytype), parameter                    :: version = 1.0     
+  real(mytype), parameter                    :: version = 1.1     
 
 
 !===============================================================================================!

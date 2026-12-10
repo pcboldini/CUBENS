@@ -22,30 +22,46 @@ contains
       real(mytype), intent(in)  :: A,B,C,D
       real(mytype), intent(OUT) :: x
       real(mytype) :: thrd,secd,prec
-      real(mytype) :: delta_0, delta_1, disc
+      real(mytype) :: delta_0, delta_1, disc, disc2, arg, fx, dfx
+      integer :: it
       real(mytype) :: x1_atan, x2_atan, x3_atan
       complex*16 :: comp_fact, c_fact, x1, x2, x3
       thrd = 1.0_mytype/3.0_mytype
       secd = 1.0_mytype/2.0_mytype
       prec = 1.0e-4_mytype
-      comp_fact=secd*cmplx(-1,3.0_mytype**secd)
+      comp_fact=secd*cmplx(-1,3.0_mytype**secd,kind=8)
       delta_0=B**2-3*A*C
       delta_1=2*B**3-9*A*B*C+27*A**2*D
-      disc=( delta_1**2 -4*delta_0**3 )**secd
-      c_fact=cmplx((disc+delta_1)/2,0.0_mytype)**thrd
-      x1=-thrd/A*(B+c_fact+delta_0/c_fact)
-      x2=-thrd/A*(B+c_fact*comp_fact+delta_0/c_fact/comp_fact)
-      x3=-thrd/A*(B+c_fact*comp_fact**2+delta_0/c_fact/comp_fact**2)
-      x1_atan=atan2(aimag(x1),real(x1))
-      x2_atan=atan2(aimag(x2),real(x2))
-      x3_atan=atan2(aimag(x3),real(x3))
-      if  ( (abs(x1_atan) .LE. prec) .AND. (abs(aimag(x1)) .LE. prec) ) then
-         x=real(x1)
-      elseif  ( (abs(x2_atan) .LE. prec) .AND. (abs(aimag(x2)) .LE. prec) ) then
-         x=real(x2)
-      elseif  ( (abs(x3_atan) .LE. prec) .AND. (abs(aimag(x3)) .LE. prec) ) then
-         x=real(x3)
+      disc2 = delta_1**2 - 4*delta_0**3
+      if (disc2 < 0.0_mytype) then
+         ! three real roots (Cardano gives NaN): trigonometric form, largest root (A > 0)
+         arg = max(-1.0_mytype, min(1.0_mytype, -delta_1/(2*delta_0**1.5_mytype)))
+         x   = (2*sqrt(delta_0)*cos(acos(arg)/3) - B)/(3*A)
+      else
+         disc=sign(disc2**secd,delta_1)   ! same sign as delta_1: no cancellation in (disc+delta_1)/2
+         c_fact=cmplx((disc+delta_1)/2,0.0_mytype,kind=8)**thrd
+         x1=-thrd/A*(B+c_fact+delta_0/c_fact)
+         x2=-thrd/A*(B+c_fact*comp_fact+delta_0/c_fact/comp_fact)
+         x3=-thrd/A*(B+c_fact*comp_fact**2+delta_0/c_fact/comp_fact**2)
+         x1_atan=atan2(aimag(x1),real(x1))
+         x2_atan=atan2(aimag(x2),real(x2))
+         x3_atan=atan2(aimag(x3),real(x3))
+         if  ( (abs(x1_atan) .LE. prec) .AND. (abs(aimag(x1)) .LE. prec) ) then
+            x=real(x1)
+         elseif  ( (abs(x2_atan) .LE. prec) .AND. (abs(aimag(x2)) .LE. prec) ) then
+            x=real(x2)
+         elseif  ( (abs(x3_atan) .LE. prec) .AND. (abs(aimag(x3)) .LE. prec) ) then
+            x=real(x3)
+         else
+            x=real(x1)   ! no root passed the test: do not leave x undefined
+         endif
       endif
+      ! polish the root to machine precision (Newton, 3 steps)
+      do it = 1, 3
+         fx  = ((A*x + B)*x + C)*x + D
+         dfx = (3*A*x + 2*B)*x + C
+         if (dfx /= 0.0_mytype) x = x - fx/dfx
+      enddo
    end subroutine
 
 

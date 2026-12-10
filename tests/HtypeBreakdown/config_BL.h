@@ -62,7 +62,7 @@
 ! 
     nStencilConv = 3                                ! order/2 convective fluxes
     nStencilVisc = 2                                ! order/2 diffusive fluxes
-    keep_flag = "pep"
+    keep_flag = "pe"
 !
 ! --------------------------------- GRID ----------------------------------
 !

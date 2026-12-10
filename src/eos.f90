@@ -155,4 +155,15 @@ module mod_eos
     real(mytype), intent(OUT) :: fac
     call calcFac_re(rho*t_param%Rhoref, ien, fac, t_param%Tref, t_param%Rhoref)
   end subroutine
+! APEC: alpha = (d(rho e)/d rho)_p
+  subroutine calcAlpha(rho,ien,alp)
+    !$acc routine seq
+    use mod_param, only: nHalo
+    use mod_eos_var
+    implicit none
+    real(mytype), intent(IN)  :: rho,ien
+    real(mytype), intent(OUT) :: alp
+    call calcAlpha_re(rho*t_param%Rhoref, ien, alp)
+  end subroutine
+
 end module mod_eos

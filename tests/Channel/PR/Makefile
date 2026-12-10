@@ -83,7 +83,7 @@ $(PROGRAM): $(OBJS)
 
 $(OBJ)main_comp.o: $(SRC)main_comp.f90
 	$(COMP)  $(CASE) $(FLAGSC) $(SRC)main_comp.f90 -o $(OBJ)main_comp.o 
-$(OBJ)rhs.o: $(SRC)rhs.f90 $(SRC)eulerFlux.f90 $(SRC)eulerFlux_pep.f90
+$(OBJ)rhs.o: $(SRC)rhs.f90 $(SRC)eulerFlux_classic.f90 $(SRC)eulerFlux_pe.f90
 	$(COMP)  $(FLAGSC) $(SRC)rhs.f90 -o $(OBJ)rhs.o  
 $(OBJ)rk3.o: $(SRC)rk3.f90 
 	$(COMP)  $(FLAGSC) $(SRC)rk3.f90 -o $(OBJ)rk3.o

@@ -131,6 +131,15 @@ module mod_eos_var
     sos = sqrt(t_ig%gam*(t_ig%gam-1.0_mytype)*ien) 
   end subroutine
 
+! APEC: alpha = (d(rho e)/d rho)_p
+  subroutine calcAlpha_re(rho,ien,alp)
+    !$acc routine seq
+    implicit none
+    real(mytype), intent(IN)  :: rho,ien
+    real(mytype), intent(OUT) :: alp
+    alp = 0.0_mytype
+  end subroutine
+
 ! Calculate isobaric specific heat and enthalpy from density and internal energy
   subroutine calcCpH_re(rho,ien,cp,ent)
     !$acc routine seq
@@ -300,6 +309,23 @@ module mod_eos_var
     sos_r = (1.0_mytype+1.0_mytype/cvOverR)/cvOverR*(ien_r+3.0_mytype*rho_r)*(3.0_mytype/(3.0_mytype-rho_r))**2 - 6.0_mytype*rho_r
     ! Non-dimensional quantities
     sos   = sqrt(sosfac_r*sos_r)
+  end subroutine
+
+! APEC: alpha = (d(rho e)/d rho)_p
+  subroutine calcAlpha_re(rho_r,ien,alp)
+    !$acc routine seq
+    use decomp_2d, only: mytype
+    implicit none
+    real(mytype), intent(IN)  :: rho_r,ien
+    real(mytype), intent(OUT) :: alp
+    real(mytype) :: ien_r, tem_r, e_rho, e_T, p_rho, p_T
+    ien_r = ien/t_vdw%Efac_r
+    tem_r = (ien_r + t_vdw%a*rho_r)/(t_vdw%Rref*t_vdw%cvOverR)
+    e_T   = t_vdw%Rref*t_vdw%cvOverR
+    e_rho = -t_vdw%a
+    p_T   = 8.0_mytype*rho_r/(3.0_mytype-rho_r)
+    p_rho = 24.0_mytype*tem_r/(3.0_mytype-rho_r)**2 - 2.0_mytype*t_vdw%a*rho_r
+    alp   = t_vdw%Efac_r*( ien_r + rho_r*(e_rho - e_T*p_rho/p_T) )
   end subroutine
 
 ! Calculate isobaric specific heat and enthalpy from density and internal energy
@@ -543,6 +569,34 @@ module mod_eos_var
     sos_r = dPdrho_T_r+t_rk%Zc*tem_r/(rho_r**2*cv_r)*dPdT_rho_r**2
     ! Non-dimensional quantities
     sos = sqrt(sosfac_r*sos_r)  
+  end subroutine
+
+! APEC: alpha = (d(rho e)/d rho)_p
+  subroutine calcAlpha_re(rho_r,ien,alp)
+    !$acc routine seq
+    use decomp_2d, only: mytype
+    use mod_math
+    implicit none
+    real(mytype), intent(IN)  :: rho_r,ien
+    real(mytype), intent(OUT) :: alp
+    real(mytype) :: ien_r, tem_r, A, B, C, D, ak, bk, Zc1, Zc2, br, e_rho, e_T, p_rho, p_T
+    ak = t_rk%a
+    bk = t_rk%b
+    Zc1 = t_rk%Zc1
+    Zc2 = t_rk%Zc2
+    ien_r = ien/t_rk%Efac_r
+    A =  Zc1*t_rk%cvOverR
+    B = 0.0_mytype
+    C = -ien_r
+    D = -3.0_mytype*ak*Zc1/(2.0_mytype*bk)*log(1.0_mytype+bk*Zc1*rho_r)
+    call cubic_root(A,B,C,D,tem_r)
+    tem_r = tem_r**2
+    br = bk*Zc1*rho_r
+    e_T   = Zc1*t_rk%cvOverR + 3.0_mytype*ak*Zc1/(4.0_mytype*bk)*log(1.0_mytype+br)*tem_r**(-1.5_mytype)
+    e_rho = -1.5_mytype*ak*Zc2/((1.0_mytype+br)*sqrt(tem_r))
+    p_T   = Zc1*rho_r/(1.0_mytype-br) + 0.5_mytype*ak*Zc2*rho_r**2*tem_r**(-1.5_mytype)/(1.0_mytype+br)
+    p_rho = Zc1*tem_r/(1.0_mytype-br)**2 - ak*Zc2*rho_r*(2.0_mytype+br)/(sqrt(tem_r)*(1.0_mytype+br)**2)
+    alp   = t_rk%Efac_r*( ien_r + rho_r*(e_rho - e_T*p_rho/p_T) )
   end subroutine
 
 ! Calculate isobaric specific heat and enthalpy from density and internal energy
@@ -836,6 +890,35 @@ module mod_eos_var
     sos = sqrt(sosfac_r*sos_r)
   end subroutine
 
+! APEC: alpha = (d(rho e)/d rho)_p
+  subroutine calcAlpha_re(rho_r,ien,alp)
+    !$acc routine seq
+    use decomp_2d, only: mytype
+    implicit none
+    real(mytype), intent(IN)  :: rho_r,ien
+    real(mytype), intent(OUT) :: alp
+    real(mytype) :: ien_r, tem_r, T1, F1, F2, F3, a, b, K, Zc1, Zc2, sqrt2, Dr, Talpha, e_rho, e_T, p_rho, p_T
+    a = t_pr%a
+    b = t_pr%b
+    K = t_pr%K
+    Zc1 = t_pr%Zc1
+    Zc2 = t_pr%Zc2
+    sqrt2 = sqrt(2.0_mytype)
+    ien_r = ien/t_pr%Efac_r
+    T1 = log( (1.0_mytype+b*Zc1*rho_r*(1.0_mytype-sqrt2))/(1.0_mytype+b*Zc1*rho_r*(1.0_mytype+sqrt2)) )
+    F1 = ( a*Zc1*(K+1.0_mytype)**2*T1/(2.0_mytype*sqrt2*b) - ien_r )
+    F2 = ( a*Zc1*K*(K+1.0_mytype)*T1/(2.0_mytype*sqrt2*b) )
+    F3 = ( t_pr%cvOverR*Zc1 )
+    tem_r = ( (F2 + sqrt( F2**2-4.0_mytype*F1*F3 ))/2.0_mytype/F3 )**2
+    Talpha = ( 1.0_mytype + K*(1.0_mytype-sqrt(tem_r)) )**2
+    Dr = 1.0_mytype + 2.0_mytype*b*Zc1*rho_r - b**2*Zc2*rho_r**2
+    e_T   = Zc1*t_pr%cvOverR - a*Zc1*K*(K+1.0_mytype)*T1/(4.0_mytype*sqrt2*b*sqrt(tem_r))
+    e_rho = -a*Zc2*(K+1.0_mytype)*(1.0_mytype+K-K*sqrt(tem_r))/Dr
+    p_T   = Zc1*rho_r/(1.0_mytype-b*Zc1*rho_r) + a*Zc2*K*sqrt(Talpha/tem_r)*rho_r**2/Dr
+    p_rho = Zc1*tem_r/(1.0_mytype-b*Zc1*rho_r)**2 - a*Zc2*Talpha*(2.0_mytype*rho_r+2.0_mytype*b*Zc1*rho_r**2)/Dr**2
+    alp   = t_pr%Efac_r*( ien_r + rho_r*(e_rho - e_T*p_rho/p_T) )
+  end subroutine
+
 ! Calculate isobaric specific heat and enthalpy from density and internal energy
   subroutine calcCpH_re(rho_r,ien,cp,ent)
     !$acc routine seq
@@ -861,9 +944,9 @@ module mod_eos_var
     F2 = ( t_pr_a*t_pr_Zc1*t_pr_K*(t_pr_K+1.0_mytype)*T1/(2.0_mytype*sqrt2*t_pr_b) )
     F3 = ( cvOverR*t_pr_Zc1 )
     tem_r = ( (F2 + sqrt( F2**2-4.0_mytype*F1*F3 ))/2/F3 )**2
+    alpha = ( 1.0_mytype + t_pr_K*(1.0_mytype-sqrt(tem_r)) )**2
     pre_r = tem_r*t_pr_Zc1/( 1.0_mytype/rho_r-t_pr_b*t_pr_Zc1 )- &
             alpha*t_pr_a*t_pr_Zc2/(1.0_mytype/rho_r*(1.0_mytype/rho_r+2*t_pr_b*t_pr_Zc1)-t_pr_b**2*t_pr_Zc2 )
-    alpha = ( 1.0_mytype + t_pr_K*(1.0_mytype-sqrt(tem_r)) )**2
     cv_r = ( cvOverR-(t_pr_a*t_pr_K*(t_pr_K+1.0_mytype))/(4.0_mytype*t_pr_b*sqrt(2.0_mytype*tem_r)) &
       *log( (1.0_mytype+t_pr_b*t_pr_Zc1*rho_r*(1.0-sqrt2))/(1.0_mytype+t_pr_b*t_pr_Zc1*rho_r*(1.0_mytype+sqrt2)) ) )
     dPdrho_T_r = ( t_pr_Zc1*tem_r/(t_pr_Zc1*t_pr_b*rho_r-1.0_mytype)**2 &

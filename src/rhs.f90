@@ -12,6 +12,7 @@ module mod_rhs
   use mod_grid
   use mod_finitediff
   use mod_timer
+  use mod_eos, only: calcAlpha
   implicit none
   ! define allocation RHS tensors, dilatation, and sponge parameters
   integer :: index_spTopLen,index_spInLen,index_spOutLen
@@ -20,6 +21,7 @@ module mod_rhs
   real(mytype), allocatable, dimension(:,:)     :: r_ref, ru_ref, rv_ref, rw_ref, ret_ref, p_ref
   real(mytype), allocatable, dimension(:)       :: spSigX, spSigZ
   real(mytype), allocatable, dimension(:,:,:)   :: rhoe
+  real(mytype), allocatable, dimension(:,:,:)   :: alp
 contains
 
 
@@ -40,6 +42,8 @@ contains
     allocate( rhs_w(xsize(1), xsize(2), xsize(3)) )
     allocate( rhs_e(xsize(1), xsize(2), xsize(3)) )
     allocate( rhoe(1-nHalo:xsize(1)+nHalo, 1-nHalo:xsize(2)+nHalo, 1-nHalo:xsize(3)+nHalo) )
+    allocate(  alp(1-nHalo:xsize(1)+nHalo, 1-nHalo:xsize(2)+nHalo, 1-nHalo:xsize(3)+nHalo) )
+    alp = 0.0_mytype
     allocate(  p_ref(xsize(1),xsize(3)))
     ! allocate sponge if needed
     if ((spInlLen.gt.0.0).or.(spOutLen.gt.0.0).or.(spTopLen.gt.0.0)) then 
@@ -76,7 +80,7 @@ contains
         endif
       enddo
     endif
-    !$acc enter data copyin(rhoe,dil) async 
+    !$acc enter data copyin(rhoe,alp,dil) async 
     !$acc enter data copyin(spSigX,spSigZ) async
   end subroutine
 
@@ -124,7 +128,7 @@ contains
     real(mytype) :: wip, wim, wjp, wjm, wkp, wkm
     real(mytype) :: eip, eim, ejp, ejm, ekp, ekm
     real(mytype) :: rhoeip, rhoeim, rhoejp, rhoejm, rhoekp, rhoekm
-    real(mytype) :: rhoa, ua, va, wa, pa, ea, rhoea, za, xa
+    real(mytype) :: rhoa, ua, va, wa, pa, ea, rhoea, alpa, za, xa
 
     im = xsize(1)
     jm = xsize(2)
@@ -142,28 +146,31 @@ contains
         enddo
       enddo
     enddo
-    if ( keep_flag == "pep" ) then
+    if ( (keep_flag == "pe") .or. (keep_flag == "apec") ) then
       ! calculation of rho*e, needed for internal energy flux
       !$acc parallel loop collapse(3) default(present) async(1)
       do k=1,km
         do j=1,jm
           do i=1,im
             rhoe(i,j,k)=r(i,j,k)*e(i,j,k)
+            if (keep_flag == "apec") call calcAlpha(r(i,j,k),e(i,j,k),alp(i,j,k))
           enddo
         enddo
       enddo
     endif
     ! only in the internal cells
     if ((im > 2*nHalo) .and. (jm > 2*nHalo) .and. (km > 2*nHalo)) then
-      !$acc parallel loop collapse(3) default(present) private(rhoa,ua,va,wa,pa,rhoea,za,xa) async(1)
+      !$acc parallel loop collapse(3) default(present) private(rhoa,ua,va,wa,pa,rhoea,alpa,za,xa) async(1)
       do k=1+nHalo+1,km-nHalo-1 
         do j=1+nHalo+1,jm-nHalo-1
           do i=1+nHalo+1,im-nHalo-1
             ! routine for fluxes calculation 
             if ( keep_flag == "classic" ) then 
-#include "eulerFlux.f90"
-            elseif ( keep_flag == "pep" ) then 
-#include "eulerFlux_pep.f90"
+#include "eulerFlux_classic.f90"
+            elseif ( keep_flag == "pe" ) then 
+#include "eulerFlux_pe.f90"
+            elseif ( keep_flag == "apec" ) then
+#include "eulerFlux_apec.f90"
             endif
           enddo
         enddo
@@ -190,7 +197,7 @@ contains
     real(mytype) :: wip, wim, wjp, wjm, wkp, wkm
     real(mytype) :: eip, eim, ejp, ejm, ekp, ekm
     real(mytype) :: rhoeip, rhoeim, rhoejp, rhoejm, rhoekp, rhoekm
-    real(mytype) :: rhoa, ua, va, wa, pa, ea, rhoea, za, xa
+    real(mytype) :: rhoa, ua, va, wa, pa, ea, rhoea, alpa, za, xa
 
     im = xsize(1)
     jm = xsize(2)
@@ -216,7 +223,7 @@ contains
     jminHalo=max(jm-nHalo,nHalo+1)
     kmaxHalo=min(1+nHalo,k2)
     kminHalo=max(km-nHalo,nHalo+1)
-    if ( keep_flag == "pep" ) then
+    if ( (keep_flag == "pe") .or. (keep_flag == "apec") ) then
       ! calculation of rho*e, needed for internal energy flux
       ! k face min
       !$acc parallel loop collapse(3) default(present) async(1)
@@ -224,6 +231,7 @@ contains
         do j=1,jm
           do i=1,im
             rhoe(i,j,k)=r(i,j,k)*e(i,j,k)
+            if (keep_flag == "apec") call calcAlpha(r(i,j,k),e(i,j,k),alp(i,j,k))
           enddo
         enddo
       enddo
@@ -233,6 +241,7 @@ contains
         do j=1,jm
           do i=1,im
             rhoe(i,j,k)=r(i,j,k)*e(i,j,k)
+            if (keep_flag == "apec") call calcAlpha(r(i,j,k),e(i,j,k),alp(i,j,k))
           enddo
         enddo
       enddo
@@ -242,6 +251,7 @@ contains
         do j=1-nHalo,0
           do i=1,im
             rhoe(i,j,k)=r(i,j,k)*e(i,j,k)
+            if (keep_flag == "apec") call calcAlpha(r(i,j,k),e(i,j,k),alp(i,j,k))
           enddo
         enddo
       enddo
@@ -251,6 +261,7 @@ contains
         do j=jm+1,jm+nHalo
           do i=1,im
             rhoe(i,j,k)=r(i,j,k)*e(i,j,k)
+            if (keep_flag == "apec") call calcAlpha(r(i,j,k),e(i,j,k),alp(i,j,k))
           enddo
         enddo
       enddo
@@ -260,6 +271,7 @@ contains
         do j=1,jm
           do i=1-nHalo,0
             rhoe(i,j,k)=r(i,j,k)*e(i,j,k)
+            if (keep_flag == "apec") call calcAlpha(r(i,j,k),e(i,j,k),alp(i,j,k))
           enddo
         enddo
       enddo
@@ -269,62 +281,71 @@ contains
         do j=1,jm
           do i=im+1,im+nHalo
             rhoe(i,j,k)=r(i,j,k)*e(i,j,k)
+            if (keep_flag == "apec") call calcAlpha(r(i,j,k),e(i,j,k),alp(i,j,k))
           enddo
         enddo
       enddo
       !$acc wait
     endif
     ! loop over k-minus boundary
-    !$acc parallel loop collapse(3) default(present) private(rhoa,ua,va,wa,pa,ea,rhoea,za,xa) async(1)
+    !$acc parallel loop collapse(3) default(present) private(rhoa,ua,va,wa,pa,ea,rhoea,alpa,za,xa) async(1)
     do k=k1,kmaxHalo
       do j=1,jm
         do i=i1,i2
           if ( keep_flag == "classic" ) then 
-#include "eulerFlux.f90"
-          elseif ( keep_flag == "pep" ) then 
-#include "eulerFlux_pep.f90"
+#include "eulerFlux_classic.f90"
+          elseif ( keep_flag == "pe" ) then 
+#include "eulerFlux_pe.f90"
+          elseif ( keep_flag == "apec" ) then
+#include "eulerFlux_apec.f90"
           endif
         enddo
       enddo
     enddo
     ! loop over k-plus boundary
     if (km>nHalo) then
-      !$acc parallel loop collapse(3) default(present) private(rhoa,ua,va,wa,pa,ea,rhoea,za,xa) async(2)
+      !$acc parallel loop collapse(3) default(present) private(rhoa,ua,va,wa,pa,ea,rhoea,alpa,za,xa) async(2)
       do k=kminHalo,k2
         do j=1,jm
           do i=i1,i2
             if ( keep_flag == "classic" ) then 
-#include "eulerFlux.f90"
-            elseif ( keep_flag == "pep" ) then 
-#include "eulerFlux_pep.f90"
+#include "eulerFlux_classic.f90"
+            elseif ( keep_flag == "pe" ) then 
+#include "eulerFlux_pe.f90"
+            elseif ( keep_flag == "apec" ) then
+#include "eulerFlux_apec.f90"
             endif
           enddo
         enddo
       enddo
     endif
     ! loop over j-minus boundary 
-    !$acc parallel loop collapse(3) default(present) private(rhoa,ua,va,wa,pa,ea,rhoea,za,xa) async(3)
+    !$acc parallel loop collapse(3) default(present) private(rhoa,ua,va,wa,pa,ea,rhoea,alpa,za,xa) async(3)
     do k=kmaxHalo+1,kminHalo-1
       do j=1,jmaxHalo
         do i=i1,i2
           if ( keep_flag == "classic" ) then 
-#include "eulerFlux.f90"
-          elseif ( keep_flag == "pep" ) then 
-#include "eulerFlux_pep.f90"
+#include "eulerFlux_classic.f90"
+          elseif ( keep_flag == "pe" ) then 
+#include "eulerFlux_pe.f90"
+          elseif ( keep_flag == "apec" ) then
+#include "eulerFlux_apec.f90"
           endif
         enddo
       enddo
     enddo
     ! loop over j-plus boundary 
     if (jm>nHalo) then
-      !$acc parallel loop collapse(3) default(present) private(rhoa,ua,va,wa,pa,ea,rhoea,za,xa) async(4)
+      !$acc parallel loop collapse(3) default(present) private(rhoa,ua,va,wa,pa,ea,rhoea,alpa,za,xa) async(4)
       do k=kmaxHalo+1,kminHalo-1
         do j=jminHalo,jm
           do i=i1,i2
             if ( keep_flag == "classic" ) then 
-#include "eulerFlux.f90"
-            elseif ( keep_flag == "pep" ) then 
-#include "eulerFlux_pep.f90"
+#include "eulerFlux_classic.f90"
+            elseif ( keep_flag == "pe" ) then 
+#include "eulerFlux_pe.f90"
+            elseif ( keep_flag == "apec" ) then
+#include "eulerFlux_apec.f90"
             endif
           enddo
         enddo
@@ -332,28 +353,32 @@ contains
     endif   
     if (jm > 2*nHalo) then
       ! loop over i-minus boundary 
-      !$acc parallel loop collapse(3) default(present) private(rhoa,ua,va,wa,pa,ea,rhoea,za,xa) async(5)
+      !$acc parallel loop collapse(3) default(present) private(rhoa,ua,va,wa,pa,ea,rhoea,alpa,za,xa) async(5)
       do k=kmaxHalo+1,kminHalo-1
         do j=jmaxHalo+1,jminHalo-1
           do i=i1,imaxHalo
             if ( keep_flag == "classic" ) then 
-#include "eulerFlux.f90"
-            elseif ( keep_flag == "pep" ) then 
-#include "eulerFlux_pep.f90"
+#include "eulerFlux_classic.f90"
+            elseif ( keep_flag == "pe" ) then 
+#include "eulerFlux_pe.f90"
+            elseif ( keep_flag == "apec" ) then
+#include "eulerFlux_apec.f90"
             endif
           enddo
         enddo
       enddo
       ! loop over i-plus boundary 
       if (im>nHalo) then
-        !$acc parallel loop collapse(3) default(present) private(rhoa,ua,va,wa,pa,ea,rhoea,za,xa) async(6)
+        !$acc parallel loop collapse(3) default(present) private(rhoa,ua,va,wa,pa,ea,rhoea,alpa,za,xa) async(6)
         do k=kmaxHalo+1,kminHalo-1
           do j=jmaxHalo+1,jminHalo-1
             do i=iminHalo,i2
               if ( keep_flag == "classic" ) then 
-#include "eulerFlux.f90"
-              elseif ( keep_flag == "pep" ) then 
-#include "eulerFlux_pep.f90"
+#include "eulerFlux_classic.f90"
+              elseif ( keep_flag == "pe" ) then 
+#include "eulerFlux_pe.f90"
+              elseif ( keep_flag == "apec" ) then
+#include "eulerFlux_apec.f90"
               endif
             enddo
           enddo

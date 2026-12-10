@@ -65,7 +65,7 @@
 ! 
     nStencilConv = 3                                ! order/2 convective fluxes
     nStencilVisc = 2                                ! order/2 diffusive fluxes 
-    keep_flag = "classic"                           ! KEEP-scheme: "classic" or "pep" (pressure equilibrium)
+    keep_flag = "classic"                           ! KEEP-scheme: "classic", "pe" (ideal gas) or "apec" (non-ideal gas)
 !
 ! --------------------------------- GRID ----------------------------------
 !

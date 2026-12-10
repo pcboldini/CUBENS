@@ -215,7 +215,7 @@ implicit none
   integer      :: nStencilConv = 3
   integer      :: nStencilVisc = 2
   integer      :: nHalo = 1
-  character(len=30) :: keep_flag = "classic" ! classic, pep
+  character(len=30) :: keep_flag = "classic" ! classic, pe, apec
 
 
 ! postprocessing (postpro)
@@ -287,6 +287,8 @@ contains
 #elif defined(DHC)
 #include "../config_DHC.h"
 #endif
+  ! check the KEEP scheme
+  if ((keep_flag /= "classic") .and. (keep_flag /= "pe") .and. (keep_flag /= "apec")) error stop 'unknown keep_flag'
   end subroutine     
 
 

@@ -628,7 +628,7 @@ module mod_auxl
           rhou_1d   = rhou_1d + rho(i,j,k)*u(i,j,k)
           rhov_1d   = rhov_1d + rho(i,j,k)*v(i,j,k)
           rhow_1d   = rhow_1d + rho(i,j,k)*w(i,j,k)
-          rhoien_1d = rhot_1d + rho(i,j,k)*ien(i,j,k)
+          rhoien_1d = rhoien_1d + rho(i,j,k)*ien(i,j,k)
           rhot_1d   = rhot_1d + rho(i,j,k)*tem(i,j,k)
           rhoent_1d = rhoent_1d + rho(i,j,k)*ent_local
           uu_1d     = uu_1d + u(i,j,k)*u(i,j,k)
@@ -641,8 +641,8 @@ module mod_auxl
           temtem_1d = temtem_1d + tem(i,j,k)*tem(i,j,k)
           mumu_1d   = mumu_1d + mu(i,j,k)*mu(i,j,k)
           kaka_1d   = kaka_1d + ka(i,j,k)*ka(i,j,k)
-          PrPr_1d   = temtem_1d + Pr_local*Pr_local
-          cpcp_1d   = temtem_1d + cp_local*cp_local
+          PrPr_1d   = PrPr_1d + Pr_local*Pr_local
+          cpcp_1d   = cpcp_1d + cp_local*cp_local
           rhouu_1d  = rhouu_1d + rho(i,j,k)*u(i,j,k)*u(i,j,k)
           rhouv_1d  = rhouv_1d + rho(i,j,k)*u(i,j,k)*v(i,j,k)
           rhouw_1d  = rhouw_1d + rho(i,j,k)*u(i,j,k)*w(i,j,k)
